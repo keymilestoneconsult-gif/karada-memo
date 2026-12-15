@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<meta name="theme-color" content="#2f7d6b">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="からだメモ">
+<title>からだメモ</title>
+<link rel="manifest" href="manifest.json">
+<link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
+<link rel="apple-touch-icon" sizes="180x180" href="icons/apple-touch-icon.png">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="top"><a href="#/home" class="brand">からだメモ</a><span class="tagline">セルフチェック補助（診断ではありません）</span></header>
+<main id="app" tabindex="-1"><p class="loading">読み込み中…</p></main>
+<nav id="nav" aria-label="メニュー">
+  <a data-nav="home" href="#/home">ホーム</a>
+  <a data-nav="check" href="#/body">チェック</a>
+  <a data-nav="history" href="#/history">履歴</a>
+  <a data-nav="settings" href="#/settings">設定</a>
+</nav>
+<noscript><p style="padding:16px">このアプリの利用には JavaScript が必要です。</p></noscript>
+<script src="question-tree.js"></script>
+<script src="engine.js"></script>
+<script src="app.js"></script>
+<script>
+// PWA: Service Worker登録（httpsまたはlocalhostでのみ有効。file://では何もしない）
+if ('serviceWorker' in navigator && location.protocol.indexOf('http') === 0) {
+  window.addEventListener('load', function () {
+    navigator.serviceWorker.register('sw.js').catch(function () { /* 登録失敗時も通常表示は継続 */ });
+  });
+}
+</script>
+</body>
+</html>
