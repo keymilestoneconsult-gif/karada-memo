@@ -299,6 +299,11 @@
         var m = medicationOf(r);
         if (m.taken) return m.name ? '💊 ' + m.name : '💊 薬を飲んだ（名前未記録）';
         return m.recorded ? '薬は飲んでいない' : '薬は未記録';
+      }),
+      // 薬を飲んだ記録だけを母数に、朝・昼・晩を複数選択としてそれぞれ数える
+      byMedicationTime: countBy(list.filter(hasMedication), function (r) {
+        var labels = medicationTimeLabels(r);
+        return labels.length ? labels : ['時間帯未記録'];
       })
     };
   }
@@ -313,9 +318,35 @@
     return map;
   }
 
-  /* ---------- 部位フィルタと薬の記録（v0.7） ----------
+  /* ---------- 部位フィルタと薬の記録（v0.7、時間帯・回数はv0.10） ----------
    * 薬は各痛み記録にひも付けて記録する（どの痛みに対して使ったかが分かる形）。
-   * 旧記録には medication が無いので、無い場合は「未記録」として扱い壊さない。 */
+   * 旧記録には medication が無い、または times / count が無いので、
+   * 無い場合は「未記録」として扱い壊さない。 */
+  var MEDICATION_TIMES = [
+    { id: 'morning', label: '朝' },
+    { id: 'noon', label: '昼' },
+    { id: 'evening', label: '晩' }
+  ];
+  // 朝・昼・晩の複数選択を、既知のIDだけ・朝昼晩の順・重複なしにそろえる
+  function normalizeMedicationTimes(times) {
+    var picked = {};
+    (Array.isArray(times) ? times : []).forEach(function (id) { picked[id] = true; });
+    return MEDICATION_TIMES.filter(function (t) { return picked[t.id]; })
+      .map(function (t) { return t.id; });
+  }
+  // 回数は任意。1〜99の整数だけを有効とし、それ以外（未入力・不正値）は null（未記録）
+  function normalizeMedicationCount(count) {
+    if (count === null || count === undefined || count === '') return null;
+    var n = typeof count === 'number' ? count : Number(String(count).trim());
+    if (!isFinite(n) || Math.floor(n) !== n || n < 1 || n > 99) return null;
+    return n;
+  }
+  function medicationTimeLabels(r) {
+    var picked = {};
+    medicationOf(r).times.forEach(function (id) { picked[id] = true; });
+    return MEDICATION_TIMES.filter(function (t) { return picked[t.id]; })
+      .map(function (t) { return t.label; });
+  }
   function partKey(r) {
     if (!r || !r.body_part) return '';
     return r.body_part.id || r.body_part.label || '';
@@ -337,28 +368,44 @@
     if (!partId || partId === 'all') return list;
     return list.filter(function (r) { return partKey(r) === partId; });
   }
-  // 薬の記録を {taken, name, recorded} にそろえる。
+  // 薬の記録を {taken, name, times, count, recorded} にそろえる。
   // recorded=false は旧記録など薬情報そのものが無い場合（未記録）。
+  // times / count が無い旧形式は、時間帯・回数未記録として読む。
   function medicationOf(r) {
     var m = r && r.medication;
-    if (!m || typeof m !== 'object') return { taken: false, name: '', recorded: false };
-    return { taken: m.taken === true, name: typeof m.name === 'string' ? m.name : '', recorded: true };
+    if (!m || typeof m !== 'object') {
+      return { taken: false, name: '', times: [], count: null, recorded: false };
+    }
+    var taken = m.taken === true;
+    return {
+      taken: taken,
+      name: taken && typeof m.name === 'string' ? m.name : '',
+      times: taken ? normalizeMedicationTimes(m.times) : [],
+      count: taken ? normalizeMedicationCount(m.count) : null,
+      recorded: true
+    };
   }
   function hasMedication(r) { return medicationOf(r).taken; }
   // 薬の付け外し。元の記録は壊さず、新しいオブジェクトを返す。
-  // 外す（taken=false）ときは薬名も消す。
-  function setMedication(record, taken, name) {
+  // 外す（taken=false）ときは薬名・時間帯・回数も消す。
+  function setMedication(record, taken, name, times, count) {
     var next = {};
     Object.keys(record || {}).forEach(function (k) { next[k] = record[k]; });
     next.medication = taken
-      ? { taken: true, name: typeof name === 'string' ? name.trim() : '' }
-      : { taken: false, name: '' };
+      ? { taken: true, name: typeof name === 'string' ? name.trim() : '',
+          times: normalizeMedicationTimes(times), count: normalizeMedicationCount(count) }
+      : { taken: false, name: '', times: [], count: null };
     return next;
   }
   function medicationLabel(r) {
     var m = medicationOf(r);
-    if (m.taken) return m.name ? '💊 ' + m.name : '💊 薬を飲んだ';
-    return m.recorded ? '薬は飲んでいない' : '薬は未記録';
+    if (!m.taken) return m.recorded ? '薬は飲んでいない' : '薬は未記録';
+    var detail = [];
+    var labels = medicationTimeLabels(r);
+    if (labels.length) detail.push(labels.join('・'));
+    if (m.count !== null) detail.push(m.count + '回');
+    return (m.name ? '💊 ' + m.name : '💊 薬を飲んだ') +
+      (detail.length ? '（' + detail.join('、') + '）' : '');
   }
   // 薬を飲んだ記録のある日付キー一覧（カレンダーの薬アイコン用）。
   // 部位フィルタ後の記録を渡せば、アイコンもフィルタに追随する。
@@ -398,7 +445,8 @@
       Object.keys(r).forEach(function (k) { if (k !== 'medication') copy[k] = r[k]; });
       return copy;
     }
-    return setMedication(r, r.medication.taken, r.medication.name);
+    return setMedication(r, r.medication.taken, r.medication.name,
+      r.medication.times, r.medication.count);
   }
   // テキストを検証して {profile, history, skipped} を返す。形式が違えば null。
   function parseBackup(text) {
@@ -442,5 +490,8 @@
     patternStats: patternStats, recordsByDay: recordsByDay, answerIds: answerIds, isAnswered: isAnswered,
     partKey: partKey, partFilterOptions: partFilterOptions, filterRecordsByPart: filterRecordsByPart,
     medicationOf: medicationOf, hasMedication: hasMedication, setMedication: setMedication,
-    medicationLabel: medicationLabel, medicationDays: medicationDays };
+    medicationLabel: medicationLabel, medicationDays: medicationDays,
+    MEDICATION_TIMES: MEDICATION_TIMES, medicationTimeLabels: medicationTimeLabels,
+    normalizeMedicationTimes: normalizeMedicationTimes,
+    normalizeMedicationCount: normalizeMedicationCount };
 });

@@ -511,8 +511,10 @@
       rf.flags.length ? h('p', { class: 'small' }, '表示中の候補の危険サイン：' + rf.flags.join('、')) : null);
   }
 
-  /* 薬の記録（v0.7、保存ボタンはv0.9）: この痛み記録に対して薬を飲んだかを付け外しする。
-   * 薬名は任意の自由入力。ここは本人の記録用で、使用の推奨ではない。
+  /* 薬の記録（v0.7、保存ボタンはv0.9、朝・昼・晩と回数はv0.10）:
+   * この痛み記録に対して薬を飲んだかを付け外しする。
+   * 薬名・飲んだ時間帯（朝・昼・晩の複数選択）・回数は任意。
+   * ここは本人の記録用で、使用の推奨ではない。
    * 入力は下書きとして持ち、「保存する／修正を保存する」を押した時点で確定する。
    * 保存が終わったら onSaved を呼び、呼び出し側で次の遷移先を案内できるようにする。 */
   function medicationEditor(rec, onSaved) {
@@ -522,9 +524,34 @@
     var nameInput = h('input', { type: 'text', maxlength: 60, value: med.name,
       placeholder: '例：ロキソニン、市販の頭痛薬 など（任意）', 'aria-label': '薬の名前（任意）' });
     nameInput.value = med.name;
-    nameInput.disabled = !med.taken;
     var check = h('input', { type: 'checkbox', class: 'med-check', 'aria-label': 'この痛みに対して薬を飲んだ' });
     check.checked = med.taken;
+    var timeChecks = E.MEDICATION_TIMES.map(function (t) {
+      var input = h('input', { type: 'checkbox', class: 'med-check med-time-check',
+        'data-med-time': t.id, 'aria-label': '薬を飲んだ時間帯：' + t.label });
+      input.checked = med.times.indexOf(t.id) >= 0;
+      return { id: t.id, label: t.label, input: input };
+    });
+    var countInput = h('input', { type: 'number', class: 'med-count-input', min: '1', max: '99',
+      step: '1', inputmode: 'numeric', placeholder: '例：2',
+      'aria-label': '薬を飲んだ回数（任意）' });
+    countInput.value = med.count === null ? '' : String(med.count);
+    function syncDisabled() {
+      var disabled = !check.checked;
+      nameInput.disabled = disabled;
+      timeChecks.forEach(function (t) { t.input.disabled = disabled; });
+      countInput.disabled = disabled;
+    }
+    function clearDetails() {
+      nameInput.value = '';
+      timeChecks.forEach(function (t) { t.input.checked = false; });
+      countInput.value = '';
+    }
+    function ensureTaken() {
+      if (!check.checked) check.checked = true;
+      syncDisabled();
+    }
+    syncDisabled();
     var saveBtn = h('button', { class: 'btn primary med-save', type: 'button' },
       hasSaved ? '修正を保存する' : '保存する');
     function markDirty() {
@@ -533,11 +560,23 @@
       saved.textContent = '未保存の変更があります。保存ボタンを押してください';
     }
     saveBtn.addEventListener('click', function () {
+      var count = null;
+      if (check.checked && String(countInput.value).trim() !== '') {
+        count = E.normalizeMedicationCount(countInput.value);
+        if (count === null) {
+          saveBtn.disabled = false;
+          saved.textContent = '回数は1〜99の整数で入力してください（未入力でも保存できます）';
+          return;
+        }
+      }
       var l = loadHistory();
       var idx = -1;
       l.forEach(function (x, i) { if (x.id === rec.id) idx = i; });
       if (idx < 0) return;
-      l[idx] = E.setMedication(l[idx], check.checked, check.checked ? nameInput.value : '');
+      var times = timeChecks.filter(function (t) { return t.input.checked; })
+        .map(function (t) { return t.id; });
+      l[idx] = E.setMedication(l[idx], check.checked,
+        check.checked ? nameInput.value : '', times, count);
       rec.medication = l[idx].medication;
       saveHistory(l);
       hasSaved = true;
@@ -547,17 +586,25 @@
       if (onSaved) onSaved();
     });
     check.addEventListener('change', function () {
-      if (check.checked) {
-        nameInput.disabled = false;
-      } else {
-        nameInput.value = '';
-        nameInput.disabled = true;
-      }
+      if (!check.checked) clearDetails();
+      syncDisabled();
       markDirty();
     });
     nameInput.addEventListener('input', function () {
       // 名前を入れたら「飲んだ」として記録する（保存ボタンで確定）
-      if (nameInput.value.trim() && !check.checked) { check.checked = true; nameInput.disabled = false; }
+      if (nameInput.value.trim()) ensureTaken();
+      markDirty();
+    });
+    timeChecks.forEach(function (t) {
+      t.input.addEventListener('change', function () {
+        // 時間帯を選んだら「飲んだ」として記録する（保存ボタンで確定）
+        if (t.input.checked) ensureTaken();
+        markDirty();
+      });
+    });
+    countInput.addEventListener('input', function () {
+      // 回数を入れたら「飲んだ」として記録する（保存ボタンで確定）
+      if (String(countInput.value).trim() !== '') ensureTaken();
       markDirty();
     });
     return h('div', { class: 'card med-editor' },
@@ -566,6 +613,14 @@
         '）の痛みに対して薬を飲んだ場合は、ここに残せます。カレンダーには薬アイコンが付きます。'),
       h('label', { class: 'med-toggle' }, check, h('span', null, 'この痛みに対して薬を飲んだ')),
       h('label', { class: 'field' }, h('span', null, '薬の名前（任意）'), nameInput),
+      h('div', { class: 'field med-times-field' },
+        h('span', null, '飲んだ時間帯（任意・複数選べます）'),
+        h('div', { class: 'med-times', role: 'group', 'aria-label': '薬を飲んだ時間帯（複数選択）' },
+          timeChecks.map(function (t) {
+            return h('label', { class: 'med-time' }, t.input, h('span', null, t.label));
+          }))),
+      h('label', { class: 'field' }, h('span', null, '回数（任意）'),
+        h('span', { class: 'med-count' }, countInput, h('span', null, '回'))),
       h('p', { class: 'small' }, '薬の使用判断は、表示を読み、薬剤師等に相談のうえで判断してください。ここは本人の記録用です。'),
       saveBtn,
       saved);
@@ -804,7 +859,9 @@
       h('div', { class: 'card' }, h('h2', null, '時間帯別'), barRows(stats.byTimeOfDay)),
       h('div', { class: 'card' }, h('h2', null, 'きっかけ別'), barRows(stats.byTrigger)),
       h('div', { class: 'card' }, h('h2', null, '痛みの性質別（複数選択はそれぞれ数えます）'), barRows(stats.byPainQuality || [])),
-      h('div', { class: 'card' }, h('h2', null, '薬の記録別'), barRows(stats.byMedication || [])));
+      h('div', { class: 'card' }, h('h2', null, '薬の記録別'), barRows(stats.byMedication || [])),
+      h('div', { class: 'card' }, h('h2', null, '薬を飲んだ時間帯別（複数選択はそれぞれ数えます）'),
+        barRows(stats.byMedicationTime || [])));
   }
 
   /* ---------- 履歴: 受診サマリー（コピー・印刷用） ---------- */
