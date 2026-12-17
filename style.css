@@ -107,3 +107,50 @@ nav a.on{color:var(--accent);box-shadow:inset 0 3px 0 var(--accent)}
 .scale-guide li{display:flex;gap:10px;padding:7px 10px;border-radius:10px;background:var(--bg);font-size:14px}
 .scale-guide li b{min-width:44px;color:var(--accent)}
 .scale-guide li.on{background:var(--accent-soft);outline:1.5px solid var(--accent);font-weight:700}
+.hist-tabs button{font-size:14px;padding:0 2px}
+.cal-head{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:10px}
+.cal-head strong{font-size:17px}
+.cal-grid{display:grid;grid-template-columns:repeat(7,1fr);gap:4px;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:10px}
+.cal-wd{text-align:center;font-size:12px;color:var(--sub);padding:2px 0}
+.cal-wd.sun{color:var(--warn)}.cal-wd.sat{color:#3a6ea5}
+.cal-blank{min-height:52px}
+.cal-day{display:flex;flex-direction:column;align-items:center;gap:2px;min-height:52px;padding:5px 2px;border:1px solid transparent;border-radius:10px;background:transparent;color:var(--ink);font:inherit;cursor:pointer}
+.cal-day.has{background:var(--accent-soft)}
+.cal-day.today{border-color:var(--accent)}
+.cal-day.sel{outline:2px solid var(--accent);outline-offset:-2px;font-weight:700}
+.cal-num{font-size:14px;line-height:1.2}
+.cal-dots{display:flex;gap:3px;align-items:center;min-height:9px}
+.cal-dots em{font-style:normal;font-size:10px;color:var(--sub)}
+.cal-dot{display:inline-block;width:9px;height:9px;border-radius:50%;background:var(--sub)}
+.cal-dot.sev-low{background:#3d9970}.cal-dot.sev-mid{background:#e0a100}.cal-dot.sev-high{background:var(--warn)}.cal-dot.sev-none{background:var(--sub)}
+.cal-parts{font-size:10px;color:var(--sub);line-height:1.2;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.cal-legend{margin-top:8px}
+.cal-legend .cal-dot{vertical-align:-1px}
+.cal-selected{margin-top:14px}
+.cal-selected h2{margin-bottom:8px}
+.bars{display:flex;flex-direction:column;gap:8px}
+.bar-row{display:grid;grid-template-columns:minmax(96px,34%) 1fr auto;align-items:center;gap:10px;font-size:14px}
+.bar-label{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.bar-track{display:block;height:14px;border-radius:7px;background:var(--bg);overflow:hidden}
+.bar-track i{display:block;height:100%;border-radius:7px;background:var(--accent)}
+.bar-val{color:var(--sub);font-size:13px;white-space:nowrap}
+.summary>*+*{margin-top:12px}
+.summary-pre{margin:0;font:inherit;font-size:14px;white-space:pre-wrap;word-break:break-word}
+.summary-text{position:absolute;left:-9999px;width:1px;height:1px;opacity:0}
+@media print{
+  nav,.top,.hist-tabs,.no-print,.summary .seg,.summary .hint,.screen>h1,.screen>.hint{display:none!important}
+  body{background:#fff;padding-bottom:0}
+  main{max-width:none}
+  .print-area{border:0;padding:0}
+}
+.part-filter{margin-top:12px}
+.part-filter .hint{margin-bottom:8px}
+.filter-note{margin-top:8px;font-weight:700;color:var(--accent)}
+.tag.med-tag{background:var(--accent-soft);color:var(--accent)}
+.cal-med{font-size:12px;line-height:1;margin-left:2px}
+.cal-day.has-med{box-shadow:inset 0 0 0 1px var(--accent)}
+.med-editor>*+*{margin-top:10px}
+.med-toggle{display:flex;align-items:center;gap:10px;min-height:44px;font-weight:700;cursor:pointer}
+.med-check{width:22px;height:22px;accent-color:var(--accent);flex:none}
+.med-editor input[type="text"]:disabled{opacity:.5}
+@media print{.part-filter{display:none!important}}

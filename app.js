@@ -4,6 +4,7 @@
   var E = window.KaradaEngine;
   var KEY_PROFILE = 'karadamemo.profile.v1';
   var KEY_HISTORY = 'karadamemo.history.v1';
+  var KEY_HIST_FILTER = 'karadamemo.historyFilter.v1';
   var mem = {};
   var storageOk = true;
 
@@ -18,7 +19,8 @@
     }
   };
 
-  var S = { tree: null, profile: { sex: '', height: '', weight: '' }, flow: null, selectedPart: null, selectedSide: null, view: 'front' };
+  var S = { tree: null, profile: { sex: '', height: '', weight: '' }, flow: null, selectedPart: null, selectedSide: null, view: 'front',
+    histTab: 'list', histPartFilter: 'all', calYear: null, calMonth: null, calDay: null, patternDays: 30, summaryDays: 30 };
 
   /* ---------- DOM helpers ---------- */
   function h(tag, props) {
@@ -64,6 +66,12 @@
   function saveProfile() { store.set(KEY_PROFILE, S.profile); }
   function loadHistory() { var l = store.get(KEY_HISTORY, []); return Array.isArray(l) ? l : []; }
   function saveHistory(l) { store.set(KEY_HISTORY, l); }
+  // 部位フィルタは画面遷移・再読み込みでも不用意に消えないよう端末内に保持する
+  function loadHistFilter() {
+    var v = store.get(KEY_HIST_FILTER, 'all');
+    S.histPartFilter = typeof v === 'string' && v ? v : 'all';
+  }
+  function setHistFilter(v) { S.histPartFilter = v || 'all'; store.set(KEY_HIST_FILTER, S.histPartFilter); }
 
   /* ---------- Routing ---------- */
   // 以前は遷移直後350msのクリックを無視していたが、通常の速いタップ
@@ -77,8 +85,7 @@
     if (!part) return -1;
     var steps = E.stepsFor(S.tree, part, S.flow.answers);
     for (var i = 0; i < steps.length; i++) {
-      var v = S.flow.answers[steps[i].id];
-      if (v === undefined || v === null) return i;
+      if (!E.isAnswered(S.flow.answers[steps[i].id])) return i;
     }
     return -1;
   }
@@ -325,11 +332,17 @@
       if (sc) sc.followups.forEach(function (q) {
         if (q.when && !E.whenSatisfied(q, f.answers)) delete f.answers[q.id];
       });
+      // 場面・深掘りを変えたら、痛みの性質の追加選択も現在の回答に合わせて整える（v0.8）
+      if (f.answers.pain_quality !== undefined) {
+        var pqIds = E.sanitizePainQualityAnswer(S.tree, part, f.answers);
+        if (pqIds.length) f.answers.pain_quality = pqIds;
+        else delete f.answers.pain_quality;
+      }
     }
     function next() {
       // 現在の質問が未回答なら進まない（未回答のまま結果へ飛ぶのを防ぐ）
       var curStep = E.stepsFor(S.tree, part, f.answers)[f.step];
-      if (!curStep || f.answers[curStep.id] === undefined || f.answers[curStep.id] === null) return;
+      if (!curStep || !E.isAnswered(f.answers[curStep.id])) return;
       var st = E.stepsFor(S.tree, part, f.answers);
       if (f.step + 1 >= st.length) { f.done = true; go('#/result'); }
       else { f.step++; route(); }
@@ -370,6 +383,22 @@
           h('ul', null, guideRows.map(function (r) { return r.el; })),
           step.scale_note ? h('p', { class: 'small' }, step.scale_note) : null));
       showGuide(cur);
+    } else if (step.type === 'multi_choice') {
+      // 痛みの性質など複数選択。「その他・わからない」「他にはない」は他と同時には選べない
+      var selected = E.answerIds(cur);
+      body = h('div', { class: 'opts', role: 'group', 'aria-label': step.question },
+        step.options.map(function (o) {
+          var on = selected.indexOf(o.id) >= 0;
+          return h('button', { type: 'button', role: 'checkbox', 'aria-checked': String(on), class: 'opt multi' + (on ? ' on' : ''),
+            onclick: function () {
+              var ids = E.answerIds(f.answers[step.id]);
+              if (ids.indexOf(o.id) >= 0) ids = ids.filter(function (x) { return x !== o.id; });
+              else if (o.id === 'other' || o.id === 'no_additional') ids = [o.id];
+              else ids = ids.filter(function (x) { return x !== 'other' && x !== 'no_additional'; }).concat(o.id);
+              setAnswer(ids);
+              route();
+            } }, (on ? '☑ ' : '☐ ') + o.label);
+        }));
     } else {
       body = h('div', { class: 'opts', role: 'radiogroup', 'aria-label': step.question },
         step.options.map(function (o) {
@@ -377,9 +406,11 @@
             onclick: function () { setAnswer(o.id); next(); } }, o.label);
         }));
     }
-    var nextBtn = h('button', { class: 'btn primary', type: 'button', disabled: cur === undefined || cur === null, onclick: next }, step.id === steps[steps.length - 1].id ? '結果を見る' : '次へ');
-    var showNext = step.type === 'scale_0_10' || (cur !== undefined && cur !== null);
-    var hint = step.kind === 'common' && step.deepening ? 'わからない場合は「その他・わからない」などを選んでください。' : null;
+    var nextBtn = h('button', { class: 'btn primary', type: 'button', disabled: !E.isAnswered(cur), onclick: next }, step.id === steps[steps.length - 1].id ? '結果を見る' : '次へ');
+    var showNext = step.type === 'scale_0_10' || step.type === 'multi_choice' || E.isAnswered(cur);
+    var hint = step.note ? step.note
+      : step.type === 'multi_choice' ? '当てはまるものをすべて選んで、「次へ」を押してください。わからない場合は「その他・わからない」を選んでください。'
+      : step.kind === 'common' && step.deepening ? 'わからない場合は「その他・わからない」などを選んでください。' : null;
 
     app.appendChild(h('section', { class: 'screen' },
       h('div', { class: 'flow-head' }, backBtn('戻る', back), h('span', { class: 'chip static' }, part.label)),
@@ -405,7 +436,18 @@
     tree.common_questions.forEach(function (q) {
       var v = answers[q.id];
       if (v === undefined) return;
-      common[q.id] = q.type === 'scale_0_10' ? { question: q.question, value: v } : { question: q.question, answer_id: v, answer: labelOf(q, v) };
+      if (q.type === 'scale_0_10') common[q.id] = { question: q.question, value: v };
+      else if (q.id === 'pain_quality') {
+        // 場面側で答えた性質と追加選択を合わせ、記録・集計・サマリーでは一つの性質として残す（v0.8）
+        var pqIds = E.recordedPainQualityIds(tree, part, answers);
+        var pqLabels = pqIds.map(function (id) { return labelOf(q, id); }).filter(Boolean);
+        common[q.id] = { question: '痛み・つらさの性質', answer_ids: pqIds,
+          answers: pqLabels, answer: pqLabels.join('、') };
+      } else if (q.type === 'multi_choice' || Array.isArray(v)) {
+        var ids = E.answerIds(v);
+        var labels = ids.map(function (id) { return labelOf(q, id); }).filter(Boolean);
+        common[q.id] = { question: q.question, answer_ids: ids, answers: labels, answer: labels.join('、') };
+      } else common[q.id] = { question: q.question, answer_id: v, answer: labelOf(q, v) };
     });
     return {
       id: existing ? existing.id : uid(),
@@ -418,6 +460,7 @@
       result_candidates: res.top.map(function (x) { return { id: x.candidate.id, name: x.candidate.name_candidate, evidence: x.evidence }; }),
       red_flag_shown: rf.show,
       memo: existing ? existing.memo : '',
+      medication: existing && existing.medication ? existing.medication : undefined,
       tree_version: tree.version
     };
   }
@@ -468,6 +511,52 @@
       rf.flags.length ? h('p', { class: 'small' }, '表示中の候補の危険サイン：' + rf.flags.join('、')) : null);
   }
 
+  /* 薬の記録（v0.7）: この痛み記録に対して薬を飲んだかを付け外しする。
+   * 薬名は任意の自由入力。ここは本人の記録用で、使用の推奨ではない。 */
+  function medicationEditor(rec) {
+    var med = E.medicationOf(rec);
+    var saved = h('span', { class: 'saved', 'aria-live': 'polite' }, '');
+    var nameInput = h('input', { type: 'text', maxlength: 60, value: med.name,
+      placeholder: '例：ロキソニン、市販の頭痛薬 など（任意）', 'aria-label': '薬の名前（任意）' });
+    nameInput.value = med.name;
+    nameInput.disabled = !med.taken;
+    var check = h('input', { type: 'checkbox', class: 'med-check', 'aria-label': 'この痛みに対して薬を飲んだ' });
+    check.checked = med.taken;
+    function persist(taken, name) {
+      var l = loadHistory();
+      var idx = -1;
+      l.forEach(function (x, i) { if (x.id === rec.id) idx = i; });
+      if (idx < 0) return;
+      l[idx] = E.setMedication(l[idx], taken, name);
+      rec.medication = l[idx].medication;
+      saveHistory(l);
+      saved.textContent = '保存しました';
+    }
+    check.addEventListener('change', function () {
+      if (check.checked) {
+        nameInput.disabled = false;
+        persist(true, nameInput.value);
+      } else {
+        nameInput.value = '';
+        nameInput.disabled = true;
+        persist(false, '');
+      }
+    });
+    nameInput.addEventListener('input', function () {
+      // 名前を入れたら「飲んだ」として記録する
+      if (nameInput.value.trim() && !check.checked) { check.checked = true; nameInput.disabled = false; }
+      persist(check.checked, nameInput.value);
+    });
+    return h('div', { class: 'card med-editor' },
+      h('h2', null, '💊 薬の記録'),
+      h('p', { class: 'hint' }, 'この記録（' + rec.body_part.label + '・' + fmtDate(rec.created_at) +
+        '）の痛みに対して薬を飲んだ場合は、ここに残せます。カレンダーには薬アイコンが付きます。'),
+      h('label', { class: 'med-toggle' }, check, h('span', null, 'この痛みに対して薬を飲んだ')),
+      h('label', { class: 'field' }, h('span', null, '薬の名前（任意）'), nameInput),
+      h('p', { class: 'small' }, '薬の使用判断は、表示を読み、薬剤師等に相談のうえで判断してください。ここは本人の記録用です。'),
+      saved);
+  }
+
   function viewResult() {
     var f = S.flow;
     var part = E.findPart(S.tree, f.part);
@@ -506,6 +595,7 @@
         h('strong', null, '✔ この結果は履歴に保存されました'),
         h('p', { class: 'small' }, '履歴は診断記録ではありません。受診時の説明メモとして使えますが、医療機関の判断の代わりにはなりません。'),
         h('label', { class: 'field' }, h('span', null, 'メモ（任意）'), memo), saved),
+      medicationEditor(rec),
       h('div', { class: 'actions col' },
         h('button', { class: 'btn primary', type: 'button', onclick: function () {
           S.flow = { part: part.id, answers: {}, step: 0, done: false, recordId: null }; go('#/flow'); } }, 'もう一度チェックする'),
@@ -516,31 +606,232 @@
   /* ---------- 履歴 ---------- */
   function confirmDel(msg) { return window.confirm(msg); }
 
+  function histItem(r) {
+    var sev = r.common_answers && r.common_answers.severity ? r.common_answers.severity.value : null;
+    var first = r.result_candidates && r.result_candidates[0] ? r.result_candidates[0].name : '（候補なし）';
+    var med = E.medicationOf(r);
+    return h('div', { class: 'hist-item' },
+      h('a', { class: 'hist-main', href: '#/history/' + encodeURIComponent(r.id) },
+        h('span', { class: 'hd' }, fmtDate(r.created_at)),
+        h('span', { class: 'hp' }, r.body_part.label,
+          r.red_flag_shown ? h('b', { class: 'tag' }, '危険サイン表示') : null,
+          med.taken ? h('b', { class: 'tag med-tag' }, E.medicationLabel(r)) : null),
+        h('span', { class: 'hs' }, '強さ ' + (sev === null ? '—' : sev) + '/10'),
+        h('span', { class: 'hc' }, first)),
+      h('button', { class: 'btn ghost small danger', type: 'button', 'aria-label': 'この履歴を削除', onclick: function () {
+        if (!confirmDel('この履歴を削除しますか？')) return;
+        saveHistory(loadHistory().filter(function (x) { return x.id !== r.id; })); route();
+      } }, '削除'));
+  }
+
   function viewHistory(args) {
     if (args && args[0]) return viewHistoryDetail(args[0]);
     var list = loadHistory();
-    var box = h('div', { class: 'hist' });
-    if (!list.length) {
-      box.appendChild(h('div', { class: 'card empty' }, h('p', null, 'まだ履歴はありません。チェックの結果は、表示時にこの端末へ自動で保存されます。')));
+    var tabs = [['list', '一覧'], ['calendar', 'カレンダー'], ['pattern', 'パターン'], ['summary', '受診サマリー']];
+    var tabBar = h('div', { class: 'seg hist-tabs', role: 'tablist', 'aria-label': '履歴の表示切り替え' },
+      tabs.map(function (t) {
+        return h('button', { type: 'button', role: 'tab', 'aria-selected': String(S.histTab === t[0]),
+          class: S.histTab === t[0] ? 'on' : '',
+          onclick: function () { S.histTab = t[0]; route(); } }, t[1]);
+      }));
+    // 部位フィルタ（v0.7）: 一覧・カレンダー・パターン・受診サマリーのすべてに適用する。
+    // 薬アイコンもフィルタ後の記録で判定するので、薬の表示も一緒に絞られる。
+    var options = E.partFilterOptions(list);
+    if (S.histPartFilter !== 'all' && !options.some(function (o) { return o.id === S.histPartFilter; })) {
+      setHistFilter('all');
     }
-    list.forEach(function (r) {
-      var sev = r.common_answers && r.common_answers.severity ? r.common_answers.severity.value : null;
-      var first = r.result_candidates && r.result_candidates[0] ? r.result_candidates[0].name : '（候補なし）';
-      box.appendChild(h('div', { class: 'hist-item' },
-        h('a', { class: 'hist-main', href: '#/history/' + encodeURIComponent(r.id) },
-          h('span', { class: 'hd' }, fmtDate(r.created_at)),
-          h('span', { class: 'hp' }, r.body_part.label, r.red_flag_shown ? h('b', { class: 'tag' }, '危険サイン表示') : null),
-          h('span', { class: 'hs' }, '強さ ' + (sev === null ? '—' : sev) + '/10'),
-          h('span', { class: 'hc' }, first)),
-        h('button', { class: 'btn ghost small danger', type: 'button', 'aria-label': 'この履歴を削除', onclick: function () {
-          if (!confirmDel('この履歴を削除しますか？')) return;
-          saveHistory(loadHistory().filter(function (x) { return x.id !== r.id; })); route();
-        } }, '削除')));
-    });
+    var filtered = E.filterRecordsByPart(list, S.histPartFilter);
+    var activeOption = options.filter(function (o) { return o.id === S.histPartFilter; })[0];
+    var filterBar = null;
+    if (list.length) {
+      var chips = [h('button', { type: 'button', class: 'chip filter-chip' + (S.histPartFilter === 'all' ? ' on' : ''),
+        'aria-pressed': String(S.histPartFilter === 'all'),
+        onclick: function () { setHistFilter('all'); route(); } }, '全部位（' + list.length + '件）')]
+        .concat(options.map(function (o) {
+          return h('button', { type: 'button', class: 'chip filter-chip' + (S.histPartFilter === o.id ? ' on' : ''),
+            'aria-pressed': String(S.histPartFilter === o.id), 'data-filter-part': o.id,
+            onclick: function () { setHistFilter(o.id); route(); } }, o.label + '（' + o.count + '件）');
+        }));
+      filterBar = h('div', { class: 'part-filter' },
+        h('p', { class: 'hint' }, '部位で絞り込む（一覧・カレンダー・パターン・受診サマリーと、💊薬アイコンにも適用されます）'),
+        h('div', { class: 'chips', role: 'group', 'aria-label': '部位フィルタ' }, chips),
+        activeOption ? h('p', { class: 'hint filter-note', 'aria-live': 'polite' },
+          '絞り込み中：' + activeOption.label + '（' + filtered.length + '件）') : null);
+    }
+    var body;
+    if (!list.length) {
+      body = h('div', { class: 'card empty' }, h('p', null, 'まだ履歴はありません。チェックの結果は、表示時にこの端末へ自動で保存されます。'));
+    } else if (!filtered.length) {
+      body = h('div', { class: 'card empty' }, h('p', null, 'この部位の記録はありません。「全部位」に戻すとすべての記録が見られます。'));
+    } else if (S.histTab === 'calendar') body = viewCalendar(filtered);
+    else if (S.histTab === 'pattern') body = viewPattern(filtered);
+    else if (S.histTab === 'summary') body = viewSummary(filtered, activeOption ? activeOption.label : null);
+    else {
+      body = h('div', { class: 'hist' }, filtered.map(histItem));
+    }
     app.appendChild(h('section', { class: 'screen' },
       h('h1', { class: 'h1' }, '履歴'),
-      h('p', { class: 'hint' }, '新しい順です。履歴は診断記録ではなく、いつ・どこがつらかったかを思い出すためのメモです。'),
-      box));
+      h('p', { class: 'hint' }, '履歴は診断記録ではなく、いつ・どこがつらかったかを思い出すためのメモです。'),
+      tabBar,
+      filterBar,
+      body));
+  }
+
+  /* ---------- 履歴: カレンダー表示 ---------- */
+  function severityClass(sev) {
+    if (typeof sev !== 'number') return 'sev-none';
+    if (sev >= 7) return 'sev-high';
+    if (sev >= 4) return 'sev-mid';
+    return 'sev-low';
+  }
+  function viewCalendar(list) {
+    var now = new Date();
+    if (S.calYear === null) { S.calYear = now.getFullYear(); S.calMonth = now.getMonth(); }
+    var year = S.calYear, month = S.calMonth;
+    var byDay = E.recordsByDay(list);
+    var first = new Date(year, month, 1);
+    var daysInMonth = new Date(year, month + 1, 0).getDate();
+    var todayKey = E.dayKey(now.toISOString());
+    function move(delta) {
+      var d = new Date(year, month + delta, 1);
+      S.calYear = d.getFullYear(); S.calMonth = d.getMonth(); route();
+    }
+    var head = h('div', { class: 'cal-head' },
+      h('button', { class: 'btn ghost small', type: 'button', 'aria-label': '前の月', onclick: function () { move(-1); } }, '← 前の月'),
+      h('strong', null, year + '年' + (month + 1) + '月'),
+      h('button', { class: 'btn ghost small', type: 'button', 'aria-label': '次の月', onclick: function () { move(1); } }, '次の月 →'));
+    var grid = h('div', { class: 'cal-grid', role: 'grid', 'aria-label': year + '年' + (month + 1) + '月の記録カレンダー' });
+    ['日', '月', '火', '水', '木', '金', '土'].forEach(function (w, i) {
+      grid.appendChild(h('span', { class: 'cal-wd' + (i === 0 ? ' sun' : i === 6 ? ' sat' : '') }, w));
+    });
+    for (var i = 0; i < first.getDay(); i++) grid.appendChild(h('span', { class: 'cal-blank' }));
+    for (var day = 1; day <= daysInMonth; day++) {
+      (function (day) {
+        var key = year + '-' + ('0' + (month + 1)).slice(-2) + '-' + ('0' + day).slice(-2);
+        var recs = byDay[key] || [];
+        var dots = recs.slice(0, 4).map(function (r) {
+          var sev = r.common_answers && r.common_answers.severity ? r.common_answers.severity.value : null;
+          return h('i', { class: 'cal-dot ' + severityClass(sev), title: r.body_part.label + ' 強さ' + (sev === null ? '—' : sev) });
+        });
+        // 薬アイコン: フィルタ後の記録に薬を飲んだものがある日だけ付ける
+        var medRecs = recs.filter(function (r) { return E.hasMedication(r); });
+        var label = (month + 1) + '月' + day + '日' + (recs.length
+          ? '、記録' + recs.length + '件（' + recs.map(function (r) { return r.body_part.label; }).join('、') + '）'
+          : '、記録なし') +
+          (medRecs.length ? '、薬を飲んだ記録' + medRecs.length + '件（' +
+            medRecs.map(function (r) { return r.body_part.label + '：' + E.medicationLabel(r); }).join('、') + '）' : '');
+        grid.appendChild(h('button', { type: 'button',
+          class: 'cal-day' + (recs.length ? ' has' : '') + (medRecs.length ? ' has-med' : '') + (key === todayKey ? ' today' : '') + (key === S.calDay ? ' sel' : ''),
+          'aria-label': label, 'aria-pressed': String(key === S.calDay),
+          onclick: function () { S.calDay = key === S.calDay ? null : key; route(); } },
+          h('span', { class: 'cal-num' }, String(day),
+            medRecs.length ? h('span', { class: 'cal-med', 'aria-hidden': 'true', title: '薬を飲んだ日' }, '💊') : null),
+          h('span', { class: 'cal-dots' }, dots, recs.length > 4 ? h('em', null, '+' + (recs.length - 4)) : null),
+          recs.length ? h('span', { class: 'cal-parts' }, recs[0].body_part.label + (recs.length > 1 ? ' 他' : '')) : null));
+      })(day);
+    }
+    var legend = h('p', { class: 'hint cal-legend' },
+      h('i', { class: 'cal-dot sev-low' }), ' 強さ0〜3　',
+      h('i', { class: 'cal-dot sev-mid' }), ' 強さ4〜6　',
+      h('i', { class: 'cal-dot sev-high' }), ' 強さ7〜10　',
+      '💊 薬を飲んだ日　',
+      '点1つが記録1件です。日をタップするとその日の記録が見られます。');
+    var selected = null;
+    if (S.calDay) {
+      var recs = byDay[S.calDay] || [];
+      var p = S.calDay.split('-');
+      selected = h('div', { class: 'cal-selected' },
+        h('h2', null, Number(p[0]) + '年' + Number(p[1]) + '月' + Number(p[2]) + '日の記録（' + recs.length + '件）'),
+        recs.length ? h('div', { class: 'hist' }, recs.map(histItem))
+          : h('p', { class: 'hint' }, 'この日の記録はありません（部位フィルタ適用中は、その部位の記録だけが表示されます）。'));
+    }
+    return h('div', null, head, grid, legend, selected);
+  }
+
+  /* ---------- 履歴: パターン表示（部位・時間帯・きっかけの集計） ---------- */
+  function periodSeg(current, onPick) {
+    return h('div', { class: 'seg', role: 'radiogroup', 'aria-label': '集計する期間' },
+      [[30, '直近30日'], [null, '全期間']].map(function (p) {
+        return h('button', { type: 'button', role: 'radio', 'aria-checked': String(current === p[0]),
+          class: current === p[0] ? 'on' : '',
+          onclick: function () { onPick(p[0]); route(); } }, p[1]);
+      }));
+  }
+  function barRows(rows) {
+    if (!rows.length) return h('p', { class: 'hint' }, 'この期間の記録はありません。');
+    return h('div', { class: 'bars' }, rows.map(function (r) {
+      return h('div', { class: 'bar-row' },
+        h('span', { class: 'bar-label' }, r.label),
+        h('span', { class: 'bar-track' }, h('i', { style: 'width:' + Math.max(4, r.share) + '%' })),
+        h('span', { class: 'bar-val' }, r.count + '件（' + r.share + '%）'));
+    }));
+  }
+  function viewPattern(list) {
+    var stats = E.patternStats(list, S.patternDays);
+    return h('div', null,
+      periodSeg(S.patternDays, function (d) { S.patternDays = d; }),
+      h('p', { class: 'hint' }, '記録 ' + stats.total + '件の集計です。割合は記録全体に占める割合で、病気の可能性を示すものではありません。'),
+      h('div', { class: 'card' }, h('h2', null, '部位別'), barRows(stats.byPart)),
+      h('div', { class: 'card' }, h('h2', null, '時間帯別'), barRows(stats.byTimeOfDay)),
+      h('div', { class: 'card' }, h('h2', null, 'きっかけ別'), barRows(stats.byTrigger)),
+      h('div', { class: 'card' }, h('h2', null, '痛みの性質別（複数選択はそれぞれ数えます）'), barRows(stats.byPainQuality || [])),
+      h('div', { class: 'card' }, h('h2', null, '薬の記録別'), barRows(stats.byMedication || [])));
+  }
+
+  /* ---------- 履歴: 受診サマリー（コピー・印刷用） ---------- */
+  function summaryText(list, days, partLabel) {
+    var recs = E.recordsInPeriod(list, days).slice().sort(function (a, b) {
+      return new Date(a.created_at) - new Date(b.created_at);
+    });
+    var lines = ['からだメモ 受診サマリー',
+      '対象期間：' + (days ? '直近' + days + '日' : '全期間') + '（記録' + recs.length + '件）',
+      '対象部位：' + (partLabel || '全部位'),
+      '※これは本人が記録した症状メモであり、診断結果ではありません。', ''];
+    recs.forEach(function (r) {
+      var c = r.common_answers || {};
+      var sev = c.severity ? c.severity.value : null;
+      var guide = typeof sev === 'number' ? E.severityGuide(S.tree, sev) : null;
+      var side = c.side && c.side.answer && c.side.answer_id !== 'not_applicable' ? '（' + c.side.answer + '）' : '';
+      lines.push('■ ' + fmtDate(r.created_at) + '　' + r.body_part.label + side +
+        '　強さ ' + (sev === null ? '—' : sev) + '/10' + (guide ? '（' + guide.label + '）' : ''));
+      if (r.scene) lines.push('　場面：' + r.scene.label);
+      (r.followup_answers || []).forEach(function (a) { lines.push('　' + a.question + ' → ' + a.answer); });
+      [['duration', 'いつから'], ['fever', '発熱'], ['pain_quality', '痛み・つらさの性質'],
+       ['time_of_day', '時間帯'], ['trigger', 'きっかけ']].forEach(function (pair) {
+        if (c[pair[0]] && c[pair[0]].answer) lines.push('　' + pair[1] + '：' + c[pair[0]].answer);
+      });
+      lines.push('　薬：' + E.medicationLabel(r) +
+        (E.hasMedication(r) ? '（この痛みに対して）' : ''));
+      if (r.memo) lines.push('　メモ：' + r.memo);
+      lines.push('');
+    });
+    if (!recs.length) lines.push('この期間の記録はありません。');
+    return lines.join('\n');
+  }
+  function viewSummary(list, partLabel) {
+    var text = summaryText(list, S.summaryDays, partLabel);
+    var copied = h('span', { class: 'saved', 'aria-live': 'polite' }, '');
+    var area = h('textarea', { class: 'summary-text', rows: 16, readonly: true, 'aria-label': '受診サマリーの本文' }, text);
+    function copy() {
+      function done() { copied.textContent = 'コピーしました'; }
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(text).then(done, function () { area.select(); copied.textContent = '選択したので、コピーしてください'; });
+      } else { area.select(); copied.textContent = '選択したので、コピーしてください'; }
+    }
+    return h('div', { class: 'summary' },
+      h('div', { class: 'seg', role: 'radiogroup', 'aria-label': 'サマリーの期間' },
+        [[30, '直近30日'], [90, '直近90日'], [null, '全期間']].map(function (p) {
+          return h('button', { type: 'button', role: 'radio', 'aria-checked': String(S.summaryDays === p[0]),
+            class: S.summaryDays === p[0] ? 'on' : '',
+            onclick: function () { S.summaryDays = p[0]; route(); } }, p[1]);
+        })),
+      h('p', { class: 'hint' }, '受診時に医師へ見せるための、本人の記録の一覧です。診断結果ではありません。'),
+      h('div', { class: 'card print-area' }, h('pre', { class: 'summary-pre' }, text)),
+      area,
+      h('div', { class: 'actions no-print' },
+        h('button', { class: 'btn primary', type: 'button', onclick: copy }, 'コピーする'),
+        h('button', { class: 'btn', type: 'button', onclick: function () { window.print(); } }, '印刷する')),
+      copied);
   }
 
   function rowsOfRecord(r) {
@@ -555,6 +846,7 @@
         rows.push([v.question, v.value + ' / 10' + (g ? '（' + g.label + '）' : '')]);
       } else rows.push([v.question, v.answer]);
     });
+    rows.push(['薬', E.medicationLabel(r) + (E.hasMedication(r) ? '（この痛みに対して）' : '')]);
     return rows;
   }
 
@@ -594,6 +886,7 @@
         profTxt ? h('p', { class: 'small' }, 'その時のプロフィール：' + profTxt) : null),
       h('h2', { class: 'sub' }, '表示された候補'),
       cards.length ? cards : h('div', { class: 'card' }, h('p', null, '表示された候補はありませんでした。')),
+      medicationEditor(r),
       h('div', { class: 'card' }, h('label', { class: 'field' }, h('span', null, 'メモ（任意）'), memo), saved),
       h('button', { class: 'btn danger', type: 'button', onclick: function () {
         if (!confirmDel('この履歴を削除しますか？')) return;
@@ -604,8 +897,56 @@
   /* ---------- 設定 ---------- */
   function viewSettings() {
     var n = loadHistory().length;
+    var backupMsg = h('span', { class: 'saved', 'aria-live': 'polite' }, '');
+    function exportBackup() {
+      var data = E.makeBackup(S.profile, loadHistory());
+      var blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+      var a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = 'karada-memo-backup-' + E.dayKey(data.exported_at) + '.json';
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(function () { URL.revokeObjectURL(a.href); }, 1000);
+      backupMsg.textContent = 'バックアップを書き出しました（記録' + data.history.length + '件）';
+    }
+    var fileInput = h('input', { type: 'file', accept: 'application/json,.json', class: 'backup-file',
+      'aria-label': 'バックアップファイルを選ぶ',
+      onchange: function () {
+        var file = fileInput.files && fileInput.files[0];
+        if (!file) return;
+        var reader = new FileReader();
+        reader.onload = function () {
+          var parsed = E.parseBackup(String(reader.result || ''));
+          if (!parsed) { backupMsg.textContent = '読み込めませんでした。からだメモのバックアップファイルか確認してください'; return; }
+          var merged = E.mergeHistory(loadHistory(), parsed.history);
+          if (!confirmDel('バックアップから記録' + parsed.history.length + '件を読み込みます。' +
+              '今ある記録は消えず、同じ記録は飛ばします。よろしいですか？')) {
+            backupMsg.textContent = '読み込みをやめました';
+            return;
+          }
+          saveHistory(merged.list);
+          // プロフィールは、今が空のときだけ取り込む（上書きしない）
+          if (!S.profile.sex && !S.profile.height && !S.profile.weight &&
+              (parsed.profile.sex || parsed.profile.height || parsed.profile.weight)) {
+            S.profile = parsed.profile;
+            saveProfile();
+          }
+          backupMsg.textContent = '読み込みました：追加' + merged.added + '件、重複で飛ばしたもの' + merged.duplicates + '件' +
+            (parsed.skipped ? '、形式が合わず飛ばしたもの' + parsed.skipped + '件' : '');
+          setTimeout(route, 1200);
+        };
+        reader.onerror = function () { backupMsg.textContent = 'ファイルを読めませんでした'; };
+        reader.readAsText(file);
+      } });
     app.appendChild(h('section', { class: 'screen' },
       h('h1', { class: 'h1' }, '設定'),
+      h('div', { class: 'card' }, h('h2', null, 'バックアップ'),
+        h('p', { class: 'hint' }, '記録はこの端末内だけにあります。機種変更や、ブラウザが古いデータを消したときに備えて、ファイルに書き出して保管できます。書き出したファイルは、別の端末の設定画面から読み込めます。読み込んでも今ある記録は消えません。'),
+        h('button', { class: 'btn primary', type: 'button', onclick: exportBackup },
+          'バックアップを書き出す（記録' + n + '件）'),
+        h('label', { class: 'field' }, h('span', null, 'バックアップを読み込む'), fileInput),
+        backupMsg),
       h('div', { class: 'card' }, h('h2', null, 'データの削除'),
         h('p', { class: 'hint' }, 'すべてのデータはこの端末内（ブラウザ）にのみ保存されています。外部への送信、アカウント登録、クラウド保存はありません。'),
         h('button', { class: 'btn danger', type: 'button', disabled: n === 0, onclick: function () {
@@ -626,6 +967,7 @@
     S.tree = tree;
     document.title = tree.app_name;
     loadProfile();
+    loadHistFilter();
     window.addEventListener('hashchange', route);
     route();
   }

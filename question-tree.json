@@ -233,7 +233,7 @@
   },
   {
    "id": "pain_quality",
-   "question": "痛み・つらさの性質はどれに近いですか？",
+   "question": "痛みの感じ方として、当てはまるものはありますか？（複数選べます）",
    "deepening": true,
    "options": [
     {
@@ -319,7 +319,8 @@
      "candidate_ids": []
     }
    ],
-   "scoring_note": "選択肢のcandidate_idsのうち、選択中の部位に属する候補にのみ加点する（部位をまたいだ加点はしない）。"
+   "scoring_note": "複数選択可。選んだ各選択肢のcandidate_idsのうち、選択中の部位に属する候補にのみ加点する（部位をまたいだ加点はしない）。「その他・わからない」は他の選択肢と同時には選べない。",
+   "type": "multi_choice"
   },
   {
    "id": "time_of_day",
@@ -471,6 +472,9 @@
          "candidate_ids": [
           "head_sinus",
           "head_tension"
+         ],
+         "pain_quality_ids": [
+          "tight"
          ]
         },
         {
@@ -485,6 +489,9 @@
          "label": "歩く・頭を振るとズキッと響く",
          "candidate_ids": [
           "head_migraine"
+         ],
+         "pain_quality_ids": [
+          "throbbing"
          ]
         },
         {
@@ -502,13 +509,16 @@
      "followups": [
       {
        "id": "head_rest_q1",
-       "question": "痛み方はどれに近いですか？",
+       "question": "安静時の症状はどれに近いですか？",
        "options": [
         {
          "id": "throbbing",
          "label": "ズキズキ脈打つ",
          "candidate_ids": [
           "head_migraine"
+         ],
+         "pain_quality_ids": [
+          "throbbing"
          ]
         },
         {
@@ -516,6 +526,10 @@
          "label": "締め付けられる・重い",
          "candidate_ids": [
           "head_tension"
+         ],
+         "pain_quality_ids": [
+          "tight",
+          "dull"
          ]
         },
         {
@@ -549,6 +563,9 @@
          "label": "鼻づまり・顔の圧迫感もある",
          "candidate_ids": [
           "head_sinus"
+         ],
+         "pain_quality_ids": [
+          "tight"
          ]
         }
        ]
@@ -649,13 +666,16 @@
      "followups": [
       {
        "id": "neck_posture_q1",
-       "question": "痛み方はどれに近いですか？",
+       "question": "同じ姿勢を続けたときの首の感じはどれに近いですか？",
        "options": [
         {
          "id": "stiff",
          "label": "こり・張り・重さ",
          "candidate_ids": [
           "neck_stiffness"
+         ],
+         "pain_quality_ids": [
+          "dull"
          ]
         },
         {
@@ -663,6 +683,9 @@
          "label": "ピリッと鋭い痛み",
          "candidate_ids": [
           "neck_strain"
+         ],
+         "pain_quality_ids": [
+          "sharp"
          ]
         }
        ]
@@ -682,6 +705,9 @@
          "label": "しびれ・力が入りにくい",
          "candidate_ids": [
           "neck_cervical"
+         ],
+         "pain_quality_ids": [
+          "numb"
          ]
         },
         {
@@ -799,7 +825,7 @@
      "followups": [
       {
        "id": "sh_rest_q1",
-       "question": "痛み方はどれに近いですか？",
+       "question": "安静時・夜間の症状はどれに近いですか？",
        "options": [
         {
          "id": "night",
@@ -814,6 +840,9 @@
          "label": "こり・重さ",
          "candidate_ids": [
           "sh_stiffness"
+         ],
+         "pain_quality_ids": [
+          "dull"
          ]
         }
        ]
@@ -833,6 +862,9 @@
          "label": "こり・張り",
          "candidate_ids": [
           "sh_stiffness"
+         ],
+         "pain_quality_ids": [
+          "dull"
          ]
         },
         {
@@ -957,6 +989,9 @@
          "candidate_ids": [
           "lb_disc",
           "lb_stenosis"
+         ],
+         "pain_quality_ids": [
+          "numb"
          ]
         },
         {
@@ -983,7 +1018,7 @@
      "followups": [
       {
        "id": "lb_rest_q1",
-       "question": "痛み方はどれに近いですか？",
+       "question": "安静時・夜間の症状はどれに近いですか？",
        "options": [
         {
          "id": "night_pain",
@@ -997,6 +1032,9 @@
          "label": "朝、こわばる",
          "candidate_ids": [
           "lb_strain"
+         ],
+         "pain_quality_ids": [
+          "dull"
          ]
         }
        ]
@@ -1137,7 +1175,7 @@
      "followups": [
       {
        "id": "knee_rest_q1",
-       "question": "痛み方はどれに近いですか？",
+       "question": "安静時の症状はどれに近いですか？",
        "options": [
         {
          "id": "hot",
@@ -1151,6 +1189,9 @@
          "label": "鈍い痛み・こわばり",
          "candidate_ids": [
           "knee_oa"
+         ],
+         "pain_quality_ids": [
+          "dull"
          ]
         }
        ]
@@ -1260,6 +1301,9 @@
          "label": "便秘・張り",
          "candidate_ids": [
           "ab_constipation"
+         ],
+         "pain_quality_ids": [
+          "tight"
          ]
         },
         {
@@ -1279,7 +1323,7 @@
      "followups": [
       {
        "id": "ab_rest_q1",
-       "question": "痛む場所・痛み方はどれですか？",
+       "question": "痛む場所・症状はどれですか？",
        "options": [
         {
          "id": "right_lower",
@@ -1294,6 +1338,9 @@
          "candidate_ids": [
           "ab_constipation",
           "ab_enteritis"
+         ],
+         "pain_quality_ids": [
+          "tight"
          ]
         },
         {
@@ -1392,6 +1439,9 @@
          "label": "締め付けられる・圧迫感、休むと楽",
          "candidate_ids": [
           "ch_angina"
+         ],
+         "pain_quality_ids": [
+          "tight"
          ]
         },
         {
@@ -1419,6 +1469,9 @@
          "label": "坂道・階段で胸が締め付けられ、休むと数分で楽になる",
          "candidate_ids": [
           "ch_angina"
+         ],
+         "pain_quality_ids": [
+          "tight"
          ]
         },
         {
@@ -1443,13 +1496,16 @@
      "followups": [
       {
        "id": "ch_rest_q1",
-       "question": "痛み方はどれに近いですか？",
+       "question": "安静時の症状はどれに近いですか？",
        "options": [
         {
          "id": "sudden_tight",
          "label": "突然の強い圧迫感・冷や汗",
          "candidate_ids": [
           "ch_emergency"
+         ],
+         "pain_quality_ids": [
+          "tight"
          ]
         },
         {
@@ -1457,6 +1513,9 @@
          "label": "胸やけ・酸っぱい感じ",
          "candidate_ids": [
           "ch_reflux"
+         ],
+         "pain_quality_ids": [
+          "burning"
          ]
         },
         {
@@ -1464,6 +1523,9 @@
          "label": "一瞬ピリッと刺す",
          "candidate_ids": [
           "ch_muscle"
+         ],
+         "pain_quality_ids": [
+          "sharp"
          ]
         }
        ]
@@ -1676,6 +1738,9 @@
          "label": "熱いものでズキズキが長引く",
          "candidate_ids": [
           "tj_pulpitis"
+         ],
+         "pain_quality_ids": [
+          "throbbing"
          ]
         },
         {
@@ -1766,13 +1831,16 @@
      "followups": [
       {
        "id": "tj_rest_q1",
-       "question": "痛み方はどれに近いですか？",
+       "question": "安静時・夜間の症状はどれに近いですか？",
        "options": [
         {
          "id": "throbbing_night",
          "label": "ズキズキして眠れない",
          "candidate_ids": [
           "tj_pulpitis"
+         ],
+         "pain_quality_ids": [
+          "throbbing"
          ]
         },
         {
@@ -1896,6 +1964,9 @@
          "label": "夜、手がしびれる",
          "candidate_ids": [
           "wr_carpal"
+         ],
+         "pain_quality_ids": [
+          "numb"
          ]
         }
        ]
@@ -2099,6 +2170,9 @@
          "candidate_ids": [
           "eye_strain",
           "eye_dry"
+         ],
+         "pain_quality_ids": [
+          "dull"
          ]
         },
         {
@@ -2166,6 +2240,9 @@
          "candidate_ids": [
           "eye_allergy",
           "eye_conj"
+         ],
+         "pain_quality_ids": [
+          "itchy"
          ]
         },
         {
@@ -2351,6 +2428,9 @@
          "label": "乾燥して赤い・カサカサする",
          "candidate_ids": [
           "skin_eczema"
+         ],
+         "pain_quality_ids": [
+          "itchy"
          ]
         },
         {
@@ -2358,6 +2438,9 @@
          "label": "蚊に刺されたような膨らみが広がる・移動する",
          "candidate_ids": [
           "skin_urticaria"
+         ],
+         "pain_quality_ids": [
+          "itchy"
          ]
         },
         {
@@ -2365,6 +2448,9 @@
          "label": "体の片側に水ぶくれ・ピリピリした痛み",
          "candidate_ids": [
           "skin_shingles"
+         ],
+         "pain_quality_ids": [
+          "burning"
          ]
         }
        ]
@@ -2512,6 +2598,9 @@
          "label": "長時間同じ姿勢の後に張る・重い",
          "candidate_ids": [
           "back_stiffness"
+         ],
+         "pain_quality_ids": [
+          "dull"
          ]
         }
        ]
@@ -2540,6 +2629,9 @@
          "label": "長時間座った後、立ち上がると張る・重い",
          "candidate_ids": [
           "back_stiffness"
+         ],
+         "pain_quality_ids": [
+          "dull"
          ]
         },
         {
@@ -2579,6 +2671,9 @@
          "candidate_ids": [
           "back_stiffness",
           "back_strain"
+         ],
+         "pain_quality_ids": [
+          "dull"
          ]
         }
        ]
@@ -2591,13 +2686,16 @@
      "followups": [
       {
        "id": "back_rad_q1",
-       "question": "痛み方はどれに近いですか？",
+       "question": "突然の症状はどれに近いですか？",
        "options": [
         {
          "id": "sudden_tearing",
          "label": "突然、引き裂かれるような強い背中の痛み",
          "candidate_ids": [
           "back_emergency_aorta"
+         ],
+         "pain_quality_ids": [
+          "sharp"
          ]
         },
         {
@@ -2704,6 +2802,9 @@
          "label": "肘をつくと小指側がしびれる",
          "candidate_ids": [
           "elbow_cubital"
+         ],
+         "pain_quality_ids": [
+          "numb"
          ]
         },
         {
