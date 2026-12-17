@@ -2,7 +2,7 @@
 // オフラインでも開けるよう、アプリ本体をキャッシュする。
 // 履歴・プロフィールは localStorage（端末内）のままで、ここでは扱わない。
 // 更新したら CACHE_VERSION を上げること（古いキャッシュが破棄される）。
-var CACHE_VERSION = 'karada-memo-v6';
+var CACHE_VERSION = 'karada-memo-v7';
 var ASSETS = [
   './',
   './index.html',

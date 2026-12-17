@@ -511,10 +511,13 @@
       rf.flags.length ? h('p', { class: 'small' }, '表示中の候補の危険サイン：' + rf.flags.join('、')) : null);
   }
 
-  /* 薬の記録（v0.7）: この痛み記録に対して薬を飲んだかを付け外しする。
-   * 薬名は任意の自由入力。ここは本人の記録用で、使用の推奨ではない。 */
-  function medicationEditor(rec) {
+  /* 薬の記録（v0.7、保存ボタンはv0.9）: この痛み記録に対して薬を飲んだかを付け外しする。
+   * 薬名は任意の自由入力。ここは本人の記録用で、使用の推奨ではない。
+   * 入力は下書きとして持ち、「保存する／修正を保存する」を押した時点で確定する。
+   * 保存が終わったら onSaved を呼び、呼び出し側で次の遷移先を案内できるようにする。 */
+  function medicationEditor(rec, onSaved) {
     var med = E.medicationOf(rec);
+    var hasSaved = !!rec.medication;
     var saved = h('span', { class: 'saved', 'aria-live': 'polite' }, '');
     var nameInput = h('input', { type: 'text', maxlength: 60, value: med.name,
       placeholder: '例：ロキソニン、市販の頭痛薬 など（任意）', 'aria-label': '薬の名前（任意）' });
@@ -522,30 +525,40 @@
     nameInput.disabled = !med.taken;
     var check = h('input', { type: 'checkbox', class: 'med-check', 'aria-label': 'この痛みに対して薬を飲んだ' });
     check.checked = med.taken;
-    function persist(taken, name) {
+    var saveBtn = h('button', { class: 'btn primary med-save', type: 'button' },
+      hasSaved ? '修正を保存する' : '保存する');
+    function markDirty() {
+      saveBtn.disabled = false;
+      saveBtn.textContent = hasSaved ? '修正を保存する' : '保存する';
+      saved.textContent = '未保存の変更があります。保存ボタンを押してください';
+    }
+    saveBtn.addEventListener('click', function () {
       var l = loadHistory();
       var idx = -1;
       l.forEach(function (x, i) { if (x.id === rec.id) idx = i; });
       if (idx < 0) return;
-      l[idx] = E.setMedication(l[idx], taken, name);
+      l[idx] = E.setMedication(l[idx], check.checked, check.checked ? nameInput.value : '');
       rec.medication = l[idx].medication;
       saveHistory(l);
+      hasSaved = true;
+      saveBtn.disabled = true;
+      saveBtn.textContent = '保存済み ✓';
       saved.textContent = '保存しました';
-    }
+      if (onSaved) onSaved();
+    });
     check.addEventListener('change', function () {
       if (check.checked) {
         nameInput.disabled = false;
-        persist(true, nameInput.value);
       } else {
         nameInput.value = '';
         nameInput.disabled = true;
-        persist(false, '');
       }
+      markDirty();
     });
     nameInput.addEventListener('input', function () {
-      // 名前を入れたら「飲んだ」として記録する
+      // 名前を入れたら「飲んだ」として記録する（保存ボタンで確定）
       if (nameInput.value.trim() && !check.checked) { check.checked = true; nameInput.disabled = false; }
-      persist(check.checked, nameInput.value);
+      markDirty();
     });
     return h('div', { class: 'card med-editor' },
       h('h2', null, '💊 薬の記録'),
@@ -554,6 +567,7 @@
       h('label', { class: 'med-toggle' }, check, h('span', null, 'この痛みに対して薬を飲んだ')),
       h('label', { class: 'field' }, h('span', null, '薬の名前（任意）'), nameInput),
       h('p', { class: 'small' }, '薬の使用判断は、表示を読み、薬剤師等に相談のうえで判断してください。ここは本人の記録用です。'),
+      saveBtn,
       saved);
   }
 
@@ -583,6 +597,21 @@
       ? res.top.map(function (x, i) { return candidateCard(x.candidate, x.evidence, rf.emphasis, i + 1); })
       : [h('div', { class: 'card' }, h('p', null, '今回の回答からは、表示できる候補が見つかりませんでした。気になる症状がある場合は、医療機関や薬剤師へ相談してください。'))];
 
+    // 薬の記録を保存したら、ここから履歴／他の部位の登録へ進める導線（v0.9）
+    var nextHead = h('h2', null, '次にどうしますか？');
+    var nextNote = h('p', { class: 'hint' },
+      '薬の記録は上の保存ボタンで終わりです。保存したら、履歴を見るか、他の部位を登録できます。薬を飲んでいない場合は、そのまま進んでも大丈夫です。');
+    var nextSection = h('div', { class: 'card next-actions' },
+      nextHead,
+      nextNote,
+      h('div', { class: 'actions col' },
+        h('a', { class: 'btn primary', href: '#/history' }, '履歴を見る'),
+        h('button', { class: 'btn', type: 'button', onclick: function () {
+          S.flow = null; S.selectedPart = null; S.selectedSide = null; go('#/body'); } }, '他の部位を登録する'),
+        h('button', { class: 'btn ghost', type: 'button', onclick: function () {
+          S.flow = { part: part.id, answers: {}, step: 0, done: false, recordId: null }; go('#/flow'); } },
+          '同じ部位（' + part.label + '）でもう一度チェックする')));
+
     app.appendChild(h('section', { class: 'screen' },
       h('div', { class: 'flow-head' }, backBtn('回答を見直す', function () { f.done = false; f.step = Math.max(0, currentSteps().steps.length - 1); go('#/flow'); })),
       h('h1', { class: 'h1' }, '結果'),
@@ -595,12 +624,12 @@
         h('strong', null, '✔ この結果は履歴に保存されました'),
         h('p', { class: 'small' }, '履歴は診断記録ではありません。受診時の説明メモとして使えますが、医療機関の判断の代わりにはなりません。'),
         h('label', { class: 'field' }, h('span', null, 'メモ（任意）'), memo), saved),
-      medicationEditor(rec),
-      h('div', { class: 'actions col' },
-        h('button', { class: 'btn primary', type: 'button', onclick: function () {
-          S.flow = { part: part.id, answers: {}, step: 0, done: false, recordId: null }; go('#/flow'); } }, 'もう一度チェックする'),
-        h('button', { class: 'btn', type: 'button', onclick: function () { S.flow = null; S.selectedPart = null; S.selectedSide = null; go('#/body'); } }, '部位を変える'),
-        h('a', { class: 'btn ghost', href: '#/history' }, '履歴を見る'))));
+      medicationEditor(rec, function () {
+        nextHead.textContent = '保存しました。次にどうしますか？';
+        nextNote.textContent = '薬の記録を保存しました。履歴で確認するか、他の部位を登録できます。';
+        nextSection.classList.toggle('ready', true);
+      }),
+      nextSection));
   }
 
   /* ---------- 履歴 ---------- */
